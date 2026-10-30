@@ -212,6 +212,14 @@ export default function HomePage() {
   const [lang, setLang] = useState<Lang>('fr')
   const t = T[lang]
 
+  // Lien depuis le mail "avant notre rendez-vous" : l'email arrive déjà rempli (?email=…)
+  useEffect(() => {
+    try {
+      const e = new URLSearchParams(window.location.search).get('email')
+      if (e && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) setEmail(e.trim())
+    } catch {}
+  }, [])
+
   useEffect(() => {
     const param = new URLSearchParams(window.location.search).get('lang')
     let initial: Lang

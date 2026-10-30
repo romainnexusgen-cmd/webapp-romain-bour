@@ -224,6 +224,21 @@ export default async function ResultatsPage({ params, searchParams }: { params: 
 
   const auditId = id
 
+  // Personne qui a réservé un appel (même base que rdv.romainbour.com) : tout est débloqué, sans les 3 questions,
+  // et elle n'est JAMAIS ajoutée aux listes Brevo (donc aucune séquence Optin.ia).
+  let booked = false
+  if (!demoFile) {
+    try {
+      const { data: lead } = await supabase.from('leads').select('email').eq('id', id).maybeSingle()
+      const mail = String(lead?.email ?? '').trim().toLowerCase()
+      if (mail) {
+        const { count } = await supabase.from('booking_prospects').select('id', { count: 'exact', head: true })
+          .eq('email', mail).in('status', ['rdv_pris', 'rdv_tenu'])
+        booked = (count ?? 0) > 0
+      }
+    } catch {}
+  }
+
   return (
     <>
       <style>{`
@@ -962,6 +977,8 @@ export default async function ResultatsPage({ params, searchParams }: { params: 
         .early-cta, .recap, .qw, .sec-card, .pdf-bar { box-shadow: none !important; border-color: #EEE4D8 !important; }
       `}</style>
 
+      {booked && <style>{`.early-cta, #generic-cta, #sticky-bar { display: none !important; }`}</style>}
+
       {/* ── SCRIPTS ── */}
       <script dangerouslySetInnerHTML={{ __html: `
         (function() {
@@ -972,6 +989,7 @@ export default async function ResultatsPage({ params, searchParams }: { params: 
           var CALENDLY_URL = '/api/track/calendly?id=' + AUDIT_ID;
           var LOCK_KEY = 'optin_unlocked_' + AUDIT_ID;
           var ANS_KEY  = 'optin_ans3_' + AUDIT_ID;
+          var FROM_RDV = ${booked ? 'true' : 'false'};
 
           var answers = { q1: null, q2: null, q3: null };
           var currentStep = 1;
@@ -1074,8 +1092,8 @@ export default async function ResultatsPage({ params, searchParams }: { params: 
             var stickyBar = document.getElementById('sticky-bar');
             var alreadyUnlocked = localStorage.getItem(LOCK_KEY);
 
-            if (alreadyUnlocked && stickyBar) {
-              var savedAns = localStorage.getItem(ANS_KEY);
+            if ((alreadyUnlocked || FROM_RDV) && stickyBar) {
+              var savedAns = FROM_RDV ? 'rdv' : localStorage.getItem(ANS_KEY);
               unlockContent(savedAns, false);
             } else if (stickyBar && hero) {
               setTimeout(function() {
@@ -1209,7 +1227,12 @@ export default async function ResultatsPage({ params, searchParams }: { params: 
             /* Show correct result variant */
             var callBox = document.getElementById('result-call');
             var nlBox   = document.getElementById('result-nl');
-            if (ans3 === 'accompagne') {
+            if (ans3 === 'rdv') {
+              /* a déjà réservé : ni appel à prendre, ni newsletter */
+              if (callBox) callBox.style.display = 'none';
+              if (nlBox)   nlBox.style.display   = 'none';
+              if (resultCta) resultCta.style.display = 'none';
+            } else if (ans3 === 'accompagne') {
               if (callBox) callBox.style.display = 'block';
               if (nlBox)   nlBox.style.display   = 'none';
             } else {
